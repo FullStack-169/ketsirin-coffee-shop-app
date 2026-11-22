@@ -1,0 +1,26 @@
+[
+    {
+      "id": "coffee-americano",
+      "title": "อเมริกาโน่เย็น (Americano)",
+      "category": "Coffee",
+      "price": 55,
+      "tags": ["Espresso", "Cold", "Dark"],
+      "summary": "ช็อตเอสเปรสโซ่เข้มข้นผสมน้ำเย็น รสชาติเข้มสะอาด ดื่มแล้วสดชื่นตลอดวัน"
+    },
+    {
+      "id": "coffee-latte",
+      "title": "ลาเต้ร้อน (Latte)",
+      "category": "Coffee",
+      "price": 60,
+      "tags": ["Espresso", "Milk", "Hot"],
+      "summary": "เอสเปรสโซ่ผสมนมอุ่นนุ่มนวล รสชาตินุ่มกลมกล่อม หอมละมุน"
+    },
+    {
+      "id": "non-coffee-matcha",
+      "title": "มัทฉะลาเต้ (Matcha Latte)",
+      "category": "Non-Coffee",
+      "price": 65,
+      "tags": ["Matcha", "Milk", "Japanese"],
+      "summary": "ชาเขียวมัทฉะแท้เกรดพรีเมียมจากญี่ปุ่น ผสมนมสดแท้รสชาติเข้มข้น"
+    }
+  ] 
