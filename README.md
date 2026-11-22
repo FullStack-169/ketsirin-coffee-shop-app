@@ -1,32 +1,19 @@
-# React + TypeScript + Vite
+# Coffee Shop Explorer
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+เว็บแอปพลิเคชันระบบสั่งเครื่องดื่มและจัดการคำสั่งซื้อสำหรับร้านกาแฟ พัฒนาสำหรับรายวิชา DTI201
 
-Currently, two official plugins are available:
+## เป้าหมาย
+- พัฒนาระบบรับคำสั่งซื้อเครื่องดื่มและแสดงรายการสั่งซื้อแบบโต้ตอบ (Interactive UI)
+- ฝึกการพัฒนาเว็บแอปพลิเคชันด้วย React, TypeScript, Vite และระบบเชื่อมต่อ Backend API
+- จัดการข้อมูลคำสั่งซื้อและโครงสร้างไฟล์โปรเจกต์อย่างเป็นระบบ
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## โครงสร้างโปรเจกต์
+- `src/` — โค้ดส่วนติดต่อผู้ใช้งาน (Frontend React + TypeScript)
+- `backend/` — ส่วนจัดการข้อมูลและ API ฝั่งเซิร์ฟเวอร์
+- `public/` — ไฟล์ทรัพยากรและไอคอนของเว็บไซต์
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## วิธีการติดตั้งและเปิดใช้งาน
+1. เปิด Terminal ในโฟลเดอร์โปรเจกต์ `ketsirin-coffee-shop-app`
+2. ติดตั้งแพ็กเกจด้วยคำสั่ง `npm install`
+3. รันเซิร์ฟเวอร์ด้วยคำสั่ง `npm run dev`
+4. เปิดเบราว์เซอร์ไปที่ `http://localhost:5173/`
