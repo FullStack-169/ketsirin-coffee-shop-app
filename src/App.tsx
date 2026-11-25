@@ -1,295 +1,389 @@
-import { useEffect, useState } from 'react';
-import type { Coffee, CoffeeOrder, NewCoffeeOrder, OrderStatus } from './types';
-import { coffees as fallbackCoffees } from './data/coffees';
-import { createOrder, deleteOrder, getOrders, updateOrder } from './services/coffeeApi';
-import { CoffeeOrderForm } from './components/CoffeeOrderForm';
+﻿import { useEffect, useState } from 'react';
 
-type Status = 'idle' | 'loading' | 'success' | 'error';
-
-// Helper สำหรับแสดง Badge ตามสถานะ
-function getStatusBadge(status: OrderStatus) {
-  const config: Record<OrderStatus, { label: string; bg: string; color: string }> = {
-    'dine-in': { label: 'ทานที่ร้าน', bg: '#e0f2fe', color: '#0369a1' },
-    'takeaway': { label: 'สั่งกลับบ้าน', bg: '#fef3c7', color: '#b45309' },
-    'delivery': { label: 'จัดส่ง', bg: '#dcfce7', color: '#15803d' },
-  };
-  const current = config[status] ?? { label: status, bg: '#f3f4f6', color: '#374151' };
-  return (
-    <span
-      style={{
-        display: 'inline-block',
-        marginLeft: '8px',
-        padding: '2px 8px',
-        borderRadius: '999px',
-        fontSize: '12px',
-        fontWeight: 600,
-        backgroundColor: current.bg,
-        color: current.color,
-      }}
-    >
-      {current.label}
-    </span>
-  );
+interface CoffeeMenu {
+  id: string;
+  name: string;
+  price: number;
+  category: string;
 }
 
+interface OrderRecord {
+  id: string;
+  coffeeId: string;
+  coffeeName: string;
+  customerName: string;
+  note: string;
+  orderStatus: string;
+  price: number;
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+
 export default function App() {
-  const [query, setQuery] = useState('');
-  const [orders, setOrders] = useState<CoffeeOrder[]>([]);
-  const [status, setStatus] = useState<Status>('idle');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [menu, setMenu] = useState<CoffeeMenu[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [selectedCoffeeId, setSelectedCoffeeId] = useState<string>('');
+  const [customerName, setCustomerName] = useState<string>('');
+  const [note, setNote] = useState<string>('');
+
+  // Auth State (Demo Login)
+  const [token, setToken] = useState<string>(() => sessionStorage.getItem('staff_token') || '');
+  const [username, setUsername] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+
+  // Protected Add Menu State
+  const [newMenuName, setNewMenuName] = useState<string>('');
+  const [newMenuPrice, setNewMenuPrice] = useState<string>('');
+  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const notify = (type: 'success' | 'error', text: string) => {
+    setStatusMessage({ type, text });
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  const fetchData = async () => {
+    try {
+      const [menuRes, ordersRes] = await Promise.all([
+        fetch(`${API_BASE}/menu`),
+        fetch(`${API_BASE}/orders`)
+      ]);
+      if (menuRes.ok) {
+        const menuData: CoffeeMenu[] = await menuRes.json();
+        setMenu(menuData);
+        if (menuData.length > 0 && !selectedCoffeeId) {
+          setSelectedCoffeeId(menuData[0].id);
+        }
+      }
+      if (ordersRes.ok) {
+        setOrders(await ordersRes.json());
+      }
+    } catch {
+      notify('error', 'ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ Backend ได้ (กรุณารัน backend ก่อน)');
+    }
+  };
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadOrders() {
-      setStatus('loading');
-      setErrorMessage('');
-      try {
-        const data = await getOrders(controller.signal);
-        setOrders(data);
-        setStatus('success');
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setErrorMessage(err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
-        setStatus('error');
-      }
-    }
-
-    loadOrders();
-    return () => controller.abort();
+    fetchData();
   }, []);
 
-  async function handleCreateOrder(input: NewCoffeeOrder) {
-    const created = await createOrder(input);
-    setOrders(prev => [created, ...prev]);
-    setStatus('success');
-  }
-
-  async function handleUpdateOrder(id: string, currentNote: string) {
-    const newNote = window.prompt('แก้ไขรายละเอียดเพิ่มเติม:', currentNote);
-    if (!newNote || newNote.trim() === currentNote) return;
+  // Public Action: สั่งเครื่องดื่ม
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (customerName.trim().length < 2) {
+      notify('error', 'กรุณาระบุชื่อผู้สั่งอย่างน้อย 2 ตัวอักษร');
+      return;
+    }
 
     try {
-      const updated = await updateOrder(id, newNote.trim());
-      setOrders(prev => prev.map(item => (item.id === id ? updated : item)));
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'แก้ไขรายการไม่สำเร็จ');
+      const res = await fetch(`${API_BASE}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          coffeeId: selectedCoffeeId,
+          customerName: customerName.trim(),
+          note: note.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error || 'เกิดข้อผิดพลาดในการสั่งซื้อ');
+        return;
+      }
+      setOrders([data, ...orders]);
+      setCustomerName('');
+      setNote('');
+      notify('success', `บันทึกคำสั่งซื้อ ${data.id} เรียบร้อยแล้ว`);
+    } catch {
+      notify('error', 'ไม่สามารถส่งคำสั่งซื้อได้');
     }
-  }
+  };
 
-  async function handleDeleteOrder(id: string) {
+  // Auth Action: Login Demo
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
-      await deleteOrder(id);
-      setOrders(prev => prev.filter(item => item.id !== id));
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'ลบรายการไม่สำเร็จ');
+      const res = await fetch(`${API_BASE}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error || 'เข้าสู่ระบบไม่สำเร็จ');
+        return;
+      }
+      sessionStorage.setItem('staff_token', data.token);
+      setToken(data.token);
+      setUsername('');
+      setPassword('');
+      setShowLoginModal(false);
+      notify('success', 'เข้าสู่ระบบพนักงานสำเร็จ (ปลดล็อกสิทธิ์จัดการร้านแล้ว)');
+    } catch {
+      notify('error', 'ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนได้');
     }
-  }
+  };
 
-  const cleanQuery = query.toLowerCase().trim();
-  const visibleCoffees: Coffee[] = fallbackCoffees.filter(
-    item =>
-      item.name.toLowerCase().includes(cleanQuery) ||
-      item.category.toLowerCase().includes(cleanQuery)
-  );
+  const handleLogout = () => {
+    sessionStorage.removeItem('staff_token');
+    setToken('');
+    notify('success', 'ออกจากระบบเรียบร้อยแล้ว');
+  };
+
+  // Protected Action: เพิ่มเมนูใหม่ (ต้องมี Token)
+  const handleAddMenu = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const priceNum = Number(newMenuPrice);
+    if (!newMenuName.trim() || isNaN(priceNum) || priceNum <= 0) {
+      notify('error', 'กรุณาระบุชื่อเมนูและราคาที่ถูกต้อง');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/menu`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: newMenuName.trim(), price: priceNum, category: 'Special' })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error || 'ไม่มีสิทธิ์เพิ่มเมนู');
+        return;
+      }
+      setMenu([...menu, data]);
+      setNewMenuName('');
+      setNewMenuPrice('');
+      notify('success', `เพิ่มเมนู "${data.name}" สำเร็จ`);
+    } catch {
+      notify('error', 'เกิดข้อผิดพลาดในการเพิ่มเมนู');
+    }
+  };
+
+  // Protected Action: ลบออเดอร์ (ต้องมี Token)
+  const handleDeleteOrder = async (orderId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/orders/${orderId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error || 'ไม่มีสิทธิ์ลบรายการคำสั่งซื้อ');
+        return;
+      }
+      setOrders(orders.filter((o) => o.id !== orderId));
+      notify('success', `ลบรายการ ${orderId} เรียบร้อยแล้ว`);
+    } catch {
+      notify('error', 'ไม่สามารถลบรายการได้');
+    }
+  };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#faf7f2', paddingBottom: '48px' }}>
-      <header
-        style={{
-          backgroundColor: '#3e2723',
-          color: '#faf7f2',
-          padding: '28px 20px',
-          textAlign: 'center',
-          marginBottom: '32px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-        }}
-      >
-        <h1 style={{ margin: 0, fontSize: '28px', letterSpacing: '0.5px' }}>
-          Coffee Shop Explorer
-        </h1>
-        <p style={{ margin: '6px 0 0', fontSize: '14px', color: '#d7ccc8' }}>
-          คัดสรรเมล็ดกาแฟคุณภาพ พร้อมบริการสั่งเครื่องดื่มล่วงหน้า
-        </p>
-      </header>
-
-      <main style={{ maxWidth: '720px', margin: '0 auto', padding: '0 20px' }}>
-        <CoffeeOrderForm coffees={fallbackCoffees} onSubmitOrder={handleCreateOrder} />
-
-        {/* รายการคำสั่งซื้อ */}
-        <section style={{ marginBottom: '36px' }}>
-          <h2 style={{ fontSize: '18px', color: '#3e2723', marginBottom: '12px' }}>
-            รายการคำสั่งซื้อล่าสุด
-          </h2>
-
-          {status === 'loading' && (
-            <p style={{ color: '#6d4c41', fontSize: '14px' }}>กำลังโหลดรายการคำสั่งซื้อ...</p>
-          )}
-
-          {status === 'error' && (
-            <div
-              style={{
-                padding: '12px 16px',
-                border: '1px solid #fecaca',
-                borderRadius: '8px',
-                color: '#991b1b',
-                backgroundColor: '#fef2f2',
-                fontSize: '14px',
-              }}
-            >
-              <strong>ไม่สามารถโหลดรายการคำสั่งซื้อได้:</strong> {errorMessage}
-              <div style={{ fontSize: '12px', marginTop: '4px', color: '#b91c1c' }}>
-                กรุณาตรวจสอบการเชื่อมต่อเซิร์ฟเวอร์ (Port 3001)
-              </div>
-            </div>
-          )}
-
-          {status === 'success' && orders.length === 0 && (
-            <p style={{ color: '#8d6e63', fontSize: '14px' }}>ยังไม่มีรายการคำสั่งซื้อในขณะนี้</p>
-          )}
-
-          {status === 'success' && orders.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {orders.map(order => (
-                <div
-                  key={order.id}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e6dfd5',
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <div>
-                    <strong style={{ color: '#3e2723' }}>รหัสเมนู {order.coffeeId}</strong>
-                    <span style={{ color: '#6d4c41', fontSize: '14px' }}> — คุณ {order.customerName}</span>
-                    {getStatusBadge(order.orderStatus)}
-                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#5d4037' }}>
-                      รายละเอียด: {order.note}
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => handleUpdateOrder(order.id, order.note)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #d6ccc2',
-                        backgroundColor: '#faf7f2',
-                        color: '#4e342e',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                      }}
-                    >
-                      แก้ไข
-                    </button>
-                    <button
-                      onClick={() => handleDeleteOrder(order.id)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #fecaca',
-                        backgroundColor: '#fef2f2',
-                        color: '#b91c1c',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                      }}
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* เมนูเครื่องดื่มทั้งหมด */}
-        <section>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-              marginBottom: '16px',
-            }}
-          >
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#3e2723' }}>เมนูเครื่องดื่มทั้งหมด</h2>
-            <input
-              type="text"
-              placeholder="ค้นหาชื่อเมนู หรือประเภท..."
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              style={{
-                padding: '8px 14px',
-                width: '240px',
-                borderRadius: '8px',
-                border: '1px solid #d6ccc2',
-                backgroundColor: '#ffffff',
-                color: '#2c1e16',
-                fontSize: '14px',
-              }}
-            />
-          </div>
-
-          {/* 4. Empty state เมื่อ filter แล้วไม่เจอเมนู */}
-          {visibleCoffees.length === 0 ? (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px dashed #d6ccc2',
-                borderRadius: '10px',
-                padding: '24px',
-                textAlign: 'center',
-                color: '#8d6e63',
-              }}
-            >
-              <p style={{ margin: 0, fontWeight: 600 }}>ไม่พบเมนูที่ค้นหา "{query}"</p>
-              <p style={{ margin: '6px 0 0', fontSize: '13px' }}>
-                ลองค้นหาด้วยคำอื่น เช่น Americano, Latte หรือ Cold
-              </p>
+    <div style={{ minHeight: '100vh', backgroundColor: '#f8fafc', fontFamily: 'sans-serif', color: '#1e293b' }}>
+      {/* Header Bar */}
+      <header style={{ backgroundColor: '#3b2f2f', color: '#fff', padding: '16px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: '20px' }}>☕ Coffee Shop Explorer (Lab 11 Security)</h1>
+          <div style={{ fontSize: '12px', color: '#d6ccc2' }}>ระบบสั่งเครื่องดื่มและการจัดการสิทธิ์พนักงาน (Authentication & Authorization)</div>
+        </div>
+        <div>
+          {token ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span style={{ fontSize: '13px', backgroundColor: '#15803d', padding: '4px 10px', borderRadius: '6px' }}>
+                โหมดพนักงาน (Authorized)
+              </span>
+              <button
+                onClick={handleLogout}
+                style={{ padding: '7px 14px', backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+              >
+                ออกจากระบบ
+              </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
-              {visibleCoffees.map(coffee => (
-                <article
-                  key={coffee.id}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e6dfd5',
-                    padding: '16px',
-                    borderRadius: '10px',
-                    boxShadow: '0 2px 6px rgba(44, 30, 22, 0.03)',
-                  }}
+            <button
+              onClick={() => setShowLoginModal(!showLoginModal)}
+              style={{ padding: '8px 16px', backgroundColor: '#d97706', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+            >
+              เข้าสู่ระบบพนักงาน (Staff Login)
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main style={{ maxWidth: '880px', margin: '28px auto', padding: '0 20px' }}>
+        {/* Notification Banner */}
+        {statusMessage && (
+          <div
+            style={{
+              padding: '12px 16px',
+              marginBottom: '20px',
+              borderRadius: '8px',
+              backgroundColor: statusMessage.type === 'success' ? '#dcfce7' : '#fee2e2',
+              color: statusMessage.type === 'success' ? '#166534' : '#991b1b',
+              border: `1px solid ${statusMessage.type === 'success' ? '#86efac' : '#fca5a5'}`,
+              fontWeight: 600
+            }}
+          >
+            {statusMessage.text}
+          </div>
+        )}
+
+        {/* Demo Login Box */}
+        {showLoginModal && !token && (
+          <section style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', padding: '20px', borderRadius: '12px', marginBottom: '24px' }}>
+            <h2 style={{ marginTop: 0, fontSize: '16px', color: '#92400e' }}>เข้าสู่ระบบสำหรับพนักงาน (Demo Auth)</h2>
+            <p style={{ fontSize: '13px', color: '#78350f', marginBottom: '12px' }}>
+              บัญชีทดสอบ: Username = <code>barista</code> | Password = <code>coffee1234</code>
+            </p>
+            <form onSubmit={handleLogin} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                style={{ padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                style={{ padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <button
+                type="submit"
+                style={{ padding: '9px 18px', backgroundColor: '#92400e', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+              >
+                ยืนยันเข้าสู่ระบบ
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* Protected Section: เฉพาะพนักงานที่ Login แล้ว */}
+        {token && (
+          <section style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', padding: '20px', borderRadius: '12px', marginBottom: '24px' }}>
+            <h2 style={{ marginTop: 0, fontSize: '16px', color: '#166534' }}>🔒 จัดการเมนูเครื่องดื่ม (Protected Route - เฉพาะพนักงาน)</h2>
+            <form onSubmit={handleAddMenu} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                placeholder="ชื่อเมนูใหม่ (เช่น Caramel Macchiato)"
+                value={newMenuName}
+                onChange={(e) => setNewMenuName(e.target.value)}
+                required
+                style={{ flex: 2, minWidth: '200px', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <input
+                type="number"
+                placeholder="ราคา (บาท)"
+                min={1}
+                value={newMenuPrice}
+                onChange={(e) => setNewMenuPrice(e.target.value)}
+                required
+                style={{ flex: 1, minWidth: '120px', padding: '9px 12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <button
+                type="submit"
+                style={{ padding: '9px 18px', backgroundColor: '#15803d', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+              >
+                + เพิ่มเมนู
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* Public Section: ฟอร์มสั่งเครื่องดื่ม */}
+        <section style={{ backgroundColor: '#fff', padding: '24px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '24px' }}>
+          <h2 style={{ marginTop: 0, fontSize: '18px', color: '#3b2f2f' }}>สั่งเครื่องดื่ม (Public Access)</h2>
+          <form onSubmit={handleCreateOrder}>
+            <div style={{ marginBottom: '14px' }}>
+              <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', fontSize: '14px' }}>เลือกเมนูเครื่องดื่ม</label>
+              <select
+                value={selectedCoffeeId}
+                onChange={(e) => setSelectedCoffeeId(e.target.value)}
+                style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              >
+                {menu.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} — {item.price} บาท
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', fontSize: '14px' }}>ชื่อผู้สั่ง</label>
+                <input
+                  type="text"
+                  placeholder="ระบุชื่อของคุณ..."
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  required
+                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                />
+              </div>
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px', fontSize: '14px' }}>หมายเหตุ (เช่น หวานน้อย)</label>
+                <input
+                  type="text"
+                  placeholder="เพิ่มเติม (ถ้ามี)"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              style={{ width: '100%', padding: '12px', backgroundColor: '#5c4033', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' }}
+            >
+              ส่งคำสั่งซื้อเครื่องดื่ม
+            </button>
+          </form>
+        </section>
+
+        {/* Orders List Section */}
+        <section style={{ backgroundColor: '#fff', padding: '24px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+          <h2 style={{ marginTop: 0, fontSize: '18px', color: '#3b2f2f' }}>รายการคำสั่งซื้อ ({orders.length})</h2>
+          {orders.length === 0 ? (
+            <p style={{ color: '#94a3b8', textAlign: 'center', padding: '20px' }}>ยังไม่มีรายการคำสั่งซื้อ</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {orders.map((order) => (
+                <div
+                  key={order.id}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', border: '1px solid #e2e8f0', borderRadius: '8px' }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <strong style={{ fontSize: '16px', color: '#3e2723' }}>{coffee.name}</strong>
-                    <span style={{ fontWeight: 700, color: '#6d4c41', fontSize: '15px' }}>
-                      {coffee.price} ฿
-                    </span>
+                  <div>
+                    <div style={{ fontWeight: 'bold', color: '#1e293b' }}>
+                      [{order.id}] {order.coffeeName} — {order.price} บาท
+                    </div>
+                    <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
+                      ผู้สั่ง: <strong>{order.customerName}</strong> | หมายเหตุ: {order.note}
+                    </div>
                   </div>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      marginTop: '4px',
-                      padding: '2px 8px',
-                      backgroundColor: '#efebe9',
-                      color: '#5d4037',
-                      borderRadius: '4px',
-                      fontSize: '12px',
-                    }}
-                  >
-                    {coffee.category}
-                  </span>
-                  <p style={{ margin: '10px 0 0', fontSize: '13px', color: '#6d4c41' }}>
-                    {coffee.description}
-                  </p>
-                </article>
+                  <div>
+                    {token ? (
+                      <button
+                        onClick={() => handleDeleteOrder(order.id)}
+                        style={{ padding: '6px 12px', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}
+                      >
+                        ลบออเดอร์ (Staff)
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>🔒 ต้อง Login เพื่อลบ</span>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
           )}
