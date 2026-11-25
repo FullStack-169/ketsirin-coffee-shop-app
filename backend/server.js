@@ -51,6 +51,12 @@ function requireAuth(req, res, next) {
   next();
 }
 
+
+// Health Check Endpoint สำหรับ Smoke Test และ CI
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', service: 'coffee-shop-api', timestamp: new Date().toISOString() });
+});
+
 // Public Route: ดูเมนูเครื่องดื่ม
 app.get('/api/menu', (req, res) => {
   res.json(coffees);
@@ -156,3 +162,4 @@ app.use((err, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`Coffee Shop API running securely on http://localhost:${PORT}`);
 });
+
