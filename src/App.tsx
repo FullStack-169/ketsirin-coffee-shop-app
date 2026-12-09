@@ -207,8 +207,8 @@ export default function App() {
           <div className="brand-group">
             <div className="brand-mark">KR</div>
             <div>
-              <h1 className="brand-title">KETSIRIN ROASTERY</h1>
-              <p className="brand-subtitle">ระบบบริหารจัดการรายการเครื่องดื่มและคำสั่งซื้อ</p>
+              <h1 className="brand-title">ระบบจัดการร้านกาแฟและคำสั่งซื้อ</h1>
+              <p className="brand-subtitle">Coffee Shop Order & Menu Management System</p>
             </div>
           </div>
 
@@ -495,3 +495,4 @@ export default function App() {
     </div>
   );
 }
+
